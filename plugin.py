@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-PLUGIN_VERSION = "1.0.4"
+PLUGIN_VERSION = "1.0.5"
 DATA_FILE = "launcher.json"
 
 logger = logging.getLogger("EDLogisticsWebView2.Plugins.MultiboxLauncher")   # the plugin's own logger once started
@@ -81,6 +81,9 @@ ELEVATION_TIMEOUT_S = 300
 RAVEN_BUILD_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 RAVEN_LINK_EXAMPLE = "https://ravencolonial.com/#build=098d851d-883a-4e01-9979-810bcc1f51d2"
 RAVEN_KEY_REFUSED = (401, 403)          # HTTP answers that mean the commander's key was not accepted
+RAVEN_LINK_MAX = 400                    # a clipboard text longer than this is not a build link
+CLIPBOARD_TEXT = 13                     # CF_UNICODETEXT: text on the Windows clipboard
+CLIPBOARD_TRIES = 5                     # the clipboard can be held by another program for a moment
 
 # Updates
 UPDATE_REPO = "Pin-Lui/EDLogistics-MultiboxLauncher"    # the plugin's own repository: updates come from its releases only
@@ -317,6 +320,20 @@ def merge_import(cfg: Dict[str, Any], commanders: List[Dict[str, Any]], programs
 # ── Engine ───────────────────────────────────────────────────────────────────
 
 # ── Starting programs ────────────────────────────────────────────────────────
+
+def raven_link_in(text: Any) -> str:
+    """Return the Raven Colonial build link (or bare build ID) a short text consists of, else an empty string."""
+    text = _text(text)
+    found = RAVEN_BUILD_ID.search(text)
+    if found is None or len(text) > RAVEN_LINK_MAX:
+        return ""
+    if text == found.group(0):
+        return text
+    for word in text.split():
+        if "ravencolonial" in word.lower() and RAVEN_BUILD_ID.search(word):
+            return word.strip("<>\"'")
+    return ""
+
 
 def expand_variables(text: Any, commander: Dict[str, Any], current_user: str) -> str:
     """Replace {Commander}, {WindowsUser} and {MinEdProfile} in a program path or its arguments."""
@@ -619,6 +636,41 @@ class WindowsSystem:
         change.argtypes = [wintypes.LPCWSTR] * 4
         change.restype = wintypes.DWORD
         return int(change(domain, name, old_password, new_password))
+
+    def clipboard_text(self) -> str:
+        """Return the text on the Windows clipboard, at most RAVEN_LINK_MAX characters and a little more; empty if there is none."""
+        import ctypes
+        from ctypes import wintypes
+
+        user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+        user32.OpenClipboard.argtypes = [wintypes.HWND]
+        user32.GetClipboardData.argtypes = [wintypes.UINT]
+        user32.GetClipboardData.restype = wintypes.HANDLE
+        kernel32.GlobalLock.argtypes = [wintypes.HANDLE]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [wintypes.HANDLE]
+        kernel32.GlobalSize.argtypes = [wintypes.HANDLE]
+        kernel32.GlobalSize.restype = ctypes.c_size_t
+        for attempt in range(CLIPBOARD_TRIES):
+            if user32.OpenClipboard(None):
+                break
+            time.sleep(0.02)
+        else:
+            return ""
+        try:
+            handle = user32.GetClipboardData(CLIPBOARD_TEXT)
+            if not handle:
+                return ""
+            address = kernel32.GlobalLock(handle)
+            if not address:
+                return ""
+            try:
+                characters = min(kernel32.GlobalSize(handle) // ctypes.sizeof(ctypes.c_wchar), RAVEN_LINK_MAX + 2)
+                return ctypes.wstring_at(address, characters).split("\0")[0]
+            finally:
+                kernel32.GlobalUnlock(handle)
+        finally:
+            user32.CloseClipboard()
 
     def error_text(self, code: int) -> str:
         """Return Windows' own text for one of its error numbers."""
@@ -1118,8 +1170,17 @@ class MultiboxLauncher:
     # ── Raven Colonial ───────────────────────────────────────────────────────
 
     def _raven_default(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """The build link to offer in the question. A plugin is not told which build the application works with."""
-        return {"ok": True, "url": ""}
+        """The build link to offer in the question: the one on the clipboard, if it holds a Raven Colonial build link.
+
+        A plugin is not told which build the application works with. The clipboard is read only here, when the
+        user asks to add commanders to a build; what it holds is used only if it is such a link, and never logged.
+        """
+        try:
+            url = raven_link_in(self._system.clipboard_text())
+        except Exception as exc:
+            logger.debug("The clipboard could not be read: %s", type(exc).__name__)
+            url = ""
+        return {"ok": True, "url": url}
 
     def _raven_add(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Add commanders to a Raven Colonial build; the application links each with its own key.
@@ -1615,11 +1676,13 @@ select option {
   #tab-launcher .launcher-pane-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
   #tab-launcher .launcher-pane-buttons .btn { white-space: nowrap; }
   /* Each entry is one line; the parts of all entries of a list stand in common columns, as wide as their longest text.
-     The name keeps its width (up to a limit that fits the list); the details beside it give way first. */
+     The name keeps its width (up to a limit that fits the list); the details beside it give way first.
+     A commander's name stands left and its badge at the right edge; the details stand between them, nearer to the
+     badge: the room that is left goes to the name's column and the badge's, three parts to one. */
   #tab-launcher .launcher-list { display: grid; align-content: start; gap: 8px 16px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
-  #launcher-commanders-body { grid-template-columns: auto max-content repeat(2, minmax(0, max-content)) auto minmax(max-content, 1fr); }
+  #launcher-commanders-body { grid-template-columns: auto minmax(max-content, 3fr) repeat(2, minmax(0, max-content)) minmax(max-content, 1fr); }
   #launcher-commanders-body .launcher-name { max-width: 40ch; }
-  #launcher-programs-body { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; }
+  #launcher-programs-body { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); }
   #tab-launcher .launcher-list .empty { grid-column: 1 / -1; }
   #tab-launcher .launcher-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 6px 12px; position: relative; cursor: grab; }
   #tab-launcher .launcher-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1640,7 +1703,7 @@ select option {
   #tab-launcher .launcher-group .dispatch-panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tab-launcher .launcher-group-count { flex: none; margin-left: 6px; white-space: nowrap; }
   #tab-launcher .launcher-group .launcher-row-buttons { flex: none; margin-left: auto; }
-  #tab-launcher .launcher-badges { display: flex; gap: 6px; overflow: visible; }
+  #tab-launcher .launcher-badges { display: flex; gap: 6px; overflow: visible; justify-self: end; }
   #tab-launcher .launcher-row-buttons { display: flex; gap: 6px; justify-self: end; overflow: visible; }
   #tab-launcher .launcher-row-buttons .btn { min-width: 24px; padding-left: 5px; padding-right: 5px; }
   /* A narrow list gives up, in this order: the MinEd profile, then the Raven badge. */
@@ -1648,7 +1711,7 @@ select option {
     #launcher-commanders-body .launcher-name { max-width: 26ch; }
   }
   @container launcher-pane (max-width: 430px) {
-    #launcher-commanders-body { grid-template-columns: auto max-content minmax(0, max-content) auto minmax(max-content, 1fr); }
+    #launcher-commanders-body { grid-template-columns: auto minmax(max-content, 3fr) minmax(0, max-content) minmax(max-content, 1fr); }
     #launcher-commanders-body .launcher-name { max-width: 24ch; }
     .launcher-profile { display: none; }
   }
@@ -1659,7 +1722,7 @@ select option {
     #tab-launcher .launcher-pane-buttons .btn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   }
   @container launcher-pane (max-width: 350px) {
-    #launcher-commanders-body { grid-template-columns: auto max-content minmax(0, max-content) minmax(max-content, 1fr); }
+    #launcher-commanders-body { grid-template-columns: auto max-content minmax(0, 1fr); }
     #launcher-commanders-body .launcher-name { max-width: 20ch; }
     .launcher-list { column-gap: 8px; }
     .launcher-group-count { display: none; }
@@ -1971,9 +2034,6 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
   // One entry. `selected` is its check mark here; `place` says where a commander stands inside a group.
   function rowHtml(list, entry, idx, selected, place) {
     const check = `<input type="checkbox"${selected ? " checked" : ""} />`;
-    const buttons = '<span class="launcher-row-buttons">'
-      + '<button type="button" class="btn btn-sm" data-act="edit" data-tip="Edit">&#9998;</button>'
-      + '<button type="button" class="btn btn-sm" data-act="remove" data-tip="Remove">&#10005;</button></span>';
     let cells;
     if (list === "commanders") {
       const user = entry.use_runas ? entry.windows_user : "(this Windows user)";
@@ -1987,7 +2047,7 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
       cells = `<strong class="launcher-name" data-tip="${esc(entry.path)}">${esc(entry.name)}</strong>`
         + `<span class="card-sub" data-tip="${esc(entry.arguments)}" data-tip-cut>${esc(entry.arguments)}</span>`;
     }
-    return `<div class="dispatch-carrier-card launcher-row ${selected ? "on" : "off"}" draggable="true" data-idx="${idx}"${place || ""}>${check}${cells}${buttons}</div>`;
+    return `<div class="dispatch-carrier-card launcher-row ${selected ? "on" : "off"}" draggable="true" data-idx="${idx}"${place || ""}>${check}${cells}</div>`;
   }
 
   function groupHtml(name, count, group) {
@@ -2092,7 +2152,8 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
 
   // ── The right-click menu ─────────────────────────────────────────────────
   // The application shows no menu of its own on a right-click. Ours offers what belongs to the place that was
-  // clicked: a commander, a program, a group's heading, or the tab itself.
+  // clicked: a commander, a program, a group's heading, or the tab itself. An entry is edited and removed here:
+  // it has no buttons of its own.
 
   let menu = null;
 
@@ -2192,15 +2253,6 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
       if (ev.target.matches('input[type="checkbox"]')) {
         if (hit.group >= 0) run("set_member", { group: hit.group, id: state.commanders[hit.idx].id, selected: ev.target.checked });
         else run("set_selected", { list, index: hit.idx, selected: ev.target.checked });
-        return;
-      }
-      const button = ev.target.closest ? ev.target.closest("[data-act]") : null;
-      const act = button ? button.dataset.act : "";
-      if (act === "edit") {
-        if (list === "commanders") window.launcherEditCommander(hit.idx);
-        else window.launcherEditProgram(hit.idx);
-      } else if (act === "remove") {
-        removeEntry(list, hit.idx);
       }
     });
 
