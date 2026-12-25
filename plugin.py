@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-PLUGIN_VERSION = "1.0.3"
+PLUGIN_VERSION = "1.0.4"
 DATA_FILE = "launcher.json"
 
 logger = logging.getLogger("EDLogisticsWebView2.Plugins.MultiboxLauncher")   # the plugin's own logger once started
