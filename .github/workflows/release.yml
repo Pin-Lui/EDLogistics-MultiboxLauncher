@@ -1,8 +1,3 @@
-# Makes a draft release when a version tag (v1.2.3) is pushed: checks that plugin.py
-# is valid Python and says the tag's version, then puts it into a draft release with
-# the tag's text as its notes - as MultiboxLauncher.zip, which holds the folders the
-# plugin belongs in (plugins/MultiboxLauncher/plugin.py), and as plugin.py alone, which
-# is what the plugin's own updater takes. The draft is published by hand on GitHub.
 name: Release
 
 on:

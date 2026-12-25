@@ -2,7 +2,7 @@
 
 A plugin for [EDLogistics](https://github.com/SmokeyRooster/EDLogistics) that adds a **Launcher** tab: start Elite Dangerous and its companion programs for several commanders at once (supports each under its own Windows user). 
 
-![The Launcher tab with two groups of commanders and a list of programs](images/launcher-tab.png)
+![The Launcher tab with two groups of commanders and a list of programs](https://github.com/user-attachments/assets/fe959e91-efa9-4f84-ba81-50a56c7b5185)
 
 ## Install
 
@@ -11,7 +11,7 @@ A plugin for [EDLogistics](https://github.com/SmokeyRooster/EDLogistics) that ad
 3. Unpack it into your EDLogistics folder, the one that holds `EDLogistics.exe`. It adds `plugins\MultiboxLauncher\plugin.py`.
 4. Start EDLogistics, open **`☰ → Carrier & App Setup → Plugins`** and tick **MultiboxLauncher**.
 
-![The Plugins part of Setup with MultiboxLauncher ticked](images/plugins-setup.png)
+![The Plugins part of Setup with MultiboxLauncher ticked](https://github.com/user-attachments/assets/3eb4f972-3879-4308-be93-76aadf68df9f)
 
 The plugin keeps itself up to date: when EDLogistics starts, it looks here for a newer release, takes it over and tells you to restart.
 
