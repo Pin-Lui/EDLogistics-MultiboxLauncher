@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-PLUGIN_VERSION = "1.0.2"
+PLUGIN_VERSION = "1.0.3"
 DATA_FILE = "launcher.json"
 
 logger = logging.getLogger("EDLogisticsWebView2.Plugins.MultiboxLauncher")   # the plugin's own logger once started
@@ -1185,7 +1185,6 @@ TAB_HTML = r"""<div id="tab-launcher">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <span style="font-size:13px;font-weight:700;">Multibox Launcher</span>
         <span class="card-sub" id="launcher-version">v%VERSION%</span>
-        <button type="button" class="btn btn-sm" onclick="launcherImport()" data-tip="Take over commanders and programs from the config.json of the stand-alone Elite Multibox Launcher">Import from Elite Multibox Launcher</button>
       </div>
       <span class="card-sub" id="launcher-count"></span>
     </div>
@@ -1709,6 +1708,14 @@ select option {
   .launcher-inline.off .launcher-checkline { opacity: 0.5; cursor: default; }
   .launcher-checkline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-primary); cursor: pointer; }
   .launcher-link { background: none; border: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+  /* Our right-click menu, in the look of the application's dropdown menu. */
+  .launcher-menu { position: fixed; z-index: 960; min-width: 200px; max-width: calc(100vw - 8px); display: flex; flex-direction: column; gap: 2px; padding: 4px;
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); }
+  .launcher-menu button { width: 100%; background: transparent; color: var(--fg-primary); border: 1px solid transparent; border-radius: 5px; padding: 5px 8px;
+    font-size: 12px; font-family: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  .launcher-menu button:hover:not(:disabled), .launcher-menu button:focus-visible { background: var(--bg-btn-hover); border-color: var(--border); outline: none; }
+  .launcher-menu button:disabled { color: var(--fg-muted); opacity: 0.65; cursor: default; }
+  .launcher-menu-line { height: 1px; background: var(--border); margin: 3px 4px; flex-shrink: 0; }
 """
 
 TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
@@ -2059,6 +2066,7 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
 
   function render() {
     hideTip();
+    closeMenu();
     for (const list of ["commanders", "programs"]) {
       const body = byId("launcher-" + list + "-body");
       if (!body) continue;
@@ -2080,6 +2088,87 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
     if (!row) return null;
     const inGroup = row.dataset.group != null;
     return { row, idx: Number(row.dataset.idx), group: inGroup ? Number(row.dataset.group) : -1, place: Number(inGroup ? row.dataset.pos : row.dataset.idx) };
+  }
+
+  // ── The right-click menu ─────────────────────────────────────────────────
+  // The application shows no menu of its own on a right-click. Ours offers what belongs to the place that was
+  // clicked: a commander, a program, a group's heading, or the tab itself.
+
+  let menu = null;
+
+  function closeMenu() {
+    if (!menu) return;
+    menu.remove();
+    menu = null;
+  }
+
+  // An item is { text, run, off } or null for a dividing line.
+  function menuItems(target) {
+    const importItem = { text: "Import from Elite Multibox Launcher", run: () => window.launcherImport() };
+    const head = target.closest(".launcher-group[data-group]");
+    if (head) return [{ text: "Edit group", run: () => window.launcherEditGroup(Number(head.dataset.group)) }, null, importItem];
+    const hit = rowOf(target);
+    if (!hit) return [importItem];
+    if (hit.row.closest(".launcher-list").dataset.list === "programs") {
+      return [{ text: "Edit", run: () => window.launcherEditProgram(hit.idx) }, { text: "Remove", run: () => removeEntry("programs", hit.idx) }, null, importItem];
+    }
+    const commander = state.commanders[hit.idx];
+    return [
+      { text: "Start only this commander", off: busy, run: () => launch(false, commander) },
+      { text: "Open CMD as this commander", off: busy, run: () => launch(true, commander) },
+      null,
+      { text: "Edit", run: () => window.launcherEditCommander(hit.idx) },
+      { text: "Remove", run: () => removeEntry("commanders", hit.idx) },
+      null,
+      importItem,
+    ];
+  }
+
+  function openMenu(x, y, items) {
+    closeMenu();
+    hideTip();
+    menu = document.createElement("div");
+    menu.className = "launcher-menu";
+    menu.setAttribute("role", "menu");
+    for (const item of items) {
+      if (!item) {
+        const line = document.createElement("div");
+        line.className = "launcher-menu-line";
+        menu.appendChild(line);
+        continue;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "menuitem");
+      button.textContent = item.text;
+      button.disabled = Boolean(item.off);
+      button.addEventListener("click", () => { closeMenu(); item.run(); });
+      menu.appendChild(button);
+    }
+    document.body.appendChild(menu);
+    // At the pointer, moved in where it would leave the tab
+    const box = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - box.width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - box.height - 4)) + "px";
+  }
+
+  function wireMenu() {
+    document.addEventListener("contextmenu", (ev) => {
+      if (!ev.target.closest) return;
+      if (ev.target.closest(".launcher-menu")) { ev.preventDefault(); return; }
+      if (!ev.target.closest("#tab-launcher")) { closeMenu(); return; }     // our windows have no menu
+      ev.preventDefault();
+      openMenu(ev.clientX, ev.clientY, menuItems(ev.target));
+    });
+    document.addEventListener("mousedown", (ev) => { if (menu && !menu.contains(ev.target)) closeMenu(); }, true);
+    document.addEventListener("keydown", (ev) => {
+      if (!menu || ev.key !== "Escape") return;
+      ev.stopPropagation();
+      closeMenu();
+    }, true);
+    document.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("blur", closeMenu);
   }
 
   function clearDropMarks() {
@@ -2464,10 +2553,11 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
     return false;
   }
 
-  // Starts the checked programs (or a command prompt) for every checked commander, one commander after the other.
-  async function launch(cmd) {
+  // Starts the checked programs (or a command prompt) for every checked commander, one commander after the other -
+  // or, from the right-click menu, for that one commander whatever is ticked.
+  async function launch(cmd, only) {
     if (busy) return;
-    const commanders = checkedCommanders();
+    const commanders = only ? [only] : checkedCommanders();
     const programs = cmd ? [] : state.programs.filter((p) => p.selected);
     if (!commanders.length) {
       toast("Select at least one commander.", "warn");
@@ -2555,6 +2645,7 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
     wireList("commanders");
     wireList("programs");
     wireTips();
+    wireMenu();
 
     byId("launcher-cmdr-name").addEventListener("input", (ev) => {
       if (ravenTouched) return;
@@ -2573,8 +2664,8 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
     byId("launcher-link-modal").addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && ev.target.tagName === "INPUT") window.launcherLinkOk();
     });
-    // On Esc the application only hides its windows. Answer the ones a start is waiting for, so it can go on -
-    // after the key press is through, or the application would hide the window that follows as well.
+    // Esc answers the question window and the windows a start is waiting for with "no", so the start can go on -
+    // after the key press is through, so that it does not close the window that follows as well.
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || !(confirmOpen || passwordDone || linkDone)) return;
       setTimeout(() => {
@@ -2583,6 +2674,11 @@ TAB_JS = r"""let _appDialogResolve = null, _appDialogMode = "confirm";
         else if (linkDone) closeLink(null);
       }, 0);
     }, true);
+    // Esc closes an open window of ours also while the keyboard is in none of its fields.
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || !ev.target.closest || ev.target.closest(".modal-backdrop")) return;
+      if (document.querySelector(".launcher-modal.open")) window.launcherCloseModals();
+    });
     for (const [modalId, save] of [["launcher-cmdr-modal", () => window.launcherSaveCommander()], ["launcher-prog-modal", () => window.launcherSaveProgram()],
                                    ["launcher-group-modal", () => window.launcherSaveGroup()]]) {
       byId(modalId).addEventListener("keydown", (ev) => {

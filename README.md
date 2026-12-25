@@ -20,7 +20,7 @@ The plugin keeps itself up to date: when EDLogistics starts, it looks here for a
 - **Commanders & Programs**: Add commanders (display name, **Windows user**, **MinEd profile**, **Raven CMDR**) and programs (**Path**, **Arguments** with `{Commander}`, `{WindowsUser}`, `{MinEdProfile}`), tick the ones to use, drag to reorder, and sort commanders into **groups** (ticking a group ticks exactly its commanders).
 - **START SELECTED / Open CMD**: Starts every ticked program (or a command prompt) for every ticked commander under that commander's Windows user. Windows asks for each password once and remembers it; changed or expired passwords are repaired from the launcher.
 - **Add to Raven build**: Adds every ticked commander to a Raven Colonial build (`#build=...`) with its own API key from **`☰ → Carrier & App Setup`**.
-- **Import from Elite Multibox Launcher**: Takes over commanders and programs from the stand-alone launcher's `config.json`. Raven Colonial keys are not taken over; add them in Setup.
+- **Right-click menu**: On a commander, **Start only this commander** or **Open CMD as this commander**, whatever is ticked; on any entry, Edit and Remove. **Import from Elite Multibox Launcher** is in the same menu: it takes over commanders and programs from the stand-alone launcher's `config.json` (Raven Colonial keys are not taken over; add them in Setup).
 - *Note*: The launcher does not create Windows user accounts; make sure every account you enter already exists. For companion programs such as browsers to work properly, log in to each Windows user account at least once and set a default browser there (required for EDMC authentication).
 
 ## Licence
