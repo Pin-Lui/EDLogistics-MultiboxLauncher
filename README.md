@@ -2,6 +2,8 @@
 
 A plugin for [EDLogistics](https://github.com/SmokeyRooster/EDLogistics) that adds a **Launcher** tab: start Elite Dangerous and its companion programs for several commanders at once, each under its own Windows user.
 
+![The Launcher tab with two groups of commanders and a list of programs](images/launcher-tab.png)
+
 ## Install
 
 1. You need EDLogistics **2.5.6 or newer**.
