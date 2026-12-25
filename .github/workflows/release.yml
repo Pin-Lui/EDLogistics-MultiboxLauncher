@@ -1,7 +1,8 @@
 # Makes a draft release when a version tag (v1.2.3) is pushed: checks that plugin.py
 # is valid Python and says the tag's version, then puts it into a draft release with
-# the tag's text as its notes. The draft is published by hand on GitHub; from then on
-# the plugin's own updater hands that plugin.py to its users.
+# the tag's text as its notes - as MultiboxLauncher.zip, which holds the folders the
+# plugin belongs in (plugins/MultiboxLauncher/plugin.py), and as plugin.py alone, which
+# is what the plugin's own updater takes. The draft is published by hand on GitHub.
 name: Release
 
 on:
@@ -23,11 +24,17 @@ jobs:
           grep -qx "PLUGIN_VERSION = \"$version\"" plugin.py || { echo "plugin.py does not say version $version"; exit 1; }
           python3 -m py_compile plugin.py
 
+      - name: Pack the zip to unpack into the EDLogistics folder
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack/plugins/MultiboxLauncher"
+          cp plugin.py "$RUNNER_TEMP/pack/plugins/MultiboxLauncher/"
+          (cd "$RUNNER_TEMP/pack" && zip -r "$GITHUB_WORKSPACE/MultiboxLauncher.zip" plugins)
+
       - name: Put it into a draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --quiet --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" plugin.py --draft --verify-tag \
+          gh release create "$GITHUB_REF_NAME" MultiboxLauncher.zip plugin.py --draft --verify-tag \
             --title "Multibox Launcher $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"

@@ -5,8 +5,8 @@ A plugin for [EDLogistics](https://github.com/SmokeyRooster/EDLogistics) that ad
 ## Install
 
 1. You need EDLogistics **2.5.6 or newer**.
-2. Download `plugin.py` from the [latest release](../../releases/latest).
-3. Put it into a new folder `plugins\MultiboxLauncher` beside `EDLogistics.exe`.
+2. Download [`MultiboxLauncher.zip`](../../releases/latest/download/MultiboxLauncher.zip) from the [latest release](../../releases/latest).
+3. Unpack it into your EDLogistics folder, the one that holds `EDLogistics.exe`. It adds `plugins\MultiboxLauncher\plugin.py`.
 4. Start EDLogistics, open **`☰ → Carrier & App Setup → Plugins`** and tick **MultiboxLauncher**.
 
 ![The Plugins part of Setup with MultiboxLauncher ticked](images/plugins-setup.png)

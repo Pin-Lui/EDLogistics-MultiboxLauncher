@@ -7,9 +7,9 @@ user where one is set (Windows ``runas /savecred``). The checked commanders
 can also be added to a Raven Colonial build, each with its own key from the
 application's Raven Colonial settings; the keys stay in the application.
 
-Install: put this file into a folder of its own inside the application's
-``plugins`` folder (``plugins\\MultiboxLauncher\\plugin.py``) and tick the
-plugin in Setup. Its data is ``data\\launcher.json`` beside this file.
+Install: unpack the release's zip into the application's folder, or put this
+file into a folder of its own inside the application's ``plugins`` folder
+(``plugins\\MultiboxLauncher\\plugin.py``), and tick the plugin in Setup. Its data is ``data\\launcher.json`` beside this file.
 
 Updates: each time the application starts, the plugin asks GitHub for the
 newest release of its own repository and, if that is newer, replaces this file
@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-PLUGIN_VERSION = "1.0.0"
+PLUGIN_VERSION = "1.0.1"
 DATA_FILE = "launcher.json"
 
 logger = logging.getLogger("EDLogisticsWebView2.Plugins.MultiboxLauncher")   # the plugin's own logger once started
