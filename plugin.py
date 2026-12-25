@@ -35,7 +35,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-PLUGIN_VERSION = "1.0.1"
+PLUGIN_VERSION = "1.0.2"
 DATA_FILE = "launcher.json"
 
 logger = logging.getLogger("EDLogisticsWebView2.Plugins.MultiboxLauncher")   # the plugin's own logger once started
@@ -1183,7 +1183,8 @@ TAB_TITLE = "Launcher"
 TAB_HTML = r"""<div id="tab-launcher">
     <div class="toolbar">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <span style="font-size:13px;font-weight:700;">Launcher</span>
+        <span style="font-size:13px;font-weight:700;">Multibox Launcher</span>
+        <span class="card-sub" id="launcher-version">v%VERSION%</span>
         <button type="button" class="btn btn-sm" onclick="launcherImport()" data-tip="Take over commanders and programs from the config.json of the stand-alone Elite Multibox Launcher">Import from Elite Multibox Launcher</button>
       </div>
       <span class="card-sub" id="launcher-count"></span>
@@ -2796,7 +2797,8 @@ def plugin_start(context: Any) -> None:
 
 
 def plugin_tab() -> Dict[str, str]:
-    return {"title": TAB_TITLE, "html": TAB_HTML, "css": TAB_CSS, "js": TAB_JS}
+    # The page shows the version of the code that is running: after an update, the new one from the next start on.
+    return {"title": TAB_TITLE, "html": TAB_HTML.replace("%VERSION%", PLUGIN_VERSION), "css": TAB_CSS, "js": TAB_JS}
 
 
 def plugin_call(action: str, data: Any) -> Dict[str, Any]:
